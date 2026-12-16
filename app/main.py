@@ -11,6 +11,7 @@ from fastapi import FastAPI, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from app.config import settings
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)
@@ -76,7 +77,7 @@ class TrackRequest(BaseModel):
 class PaymentRequest(BaseModel):
     txn_key: str = Field(..., min_length=4, max_length=100, pattern=r"^[A-Za-z0-9\-_]+$")
     user_id: str = Field(..., min_length=1, max_length=100)
-    amount: int = Field(..., gt=0, le=10_000_000)  # ห้ามติดลบ ห้ามเป็น 0 และจำกัดเพดานสูงสุด
+    amount: int = Field(..., gt=0, le=10_000_000)
 
 def get_db():
     db = SessionLocal()
