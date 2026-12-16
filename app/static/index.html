@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Full Stack Analytics & AI Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-4 md:p-8">
+  <div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- Header & Health Status -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between bg-slate-800 p-5 rounded-xl border border-slate-700 gap-3">
+      <div>
+        <h1 class="text-xl font-bold text-white">Analytics, Safe Payment & LLM Dashboard</h1>
+        <p class="text-sm text-slate-400">ระบบเก็บสถิติ ป้องกันการจ่ายเงินซ้ำ และวิเคราะห์ผลด้วย AI</p>
+      </div>
+      <div id="healthBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-700 text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse"></span>
+        กำลังตรวจสอบระบบ...
+      </div>
+    </header>
+
+    <!-- Grid 2 Columns: Simulator Tools -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+      <!-- Card 1: Track Page View -->
+      <section class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+        <h2 class="text-lg font-semibold text-sky-400">1. จำลองการเข้าชมหน้าเว็บ (POST /api/track)</h2>
+        <form id="trackForm" class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">รหัสผู้ใช้งาน (user_id)</label>
+            <input type="text" id="trackUserId" value="user_001" required
+              class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">หน้าเว็บ (page_path)</label>
+              <select id="trackPagePath" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm">
+                <option value="/">/ (หน้าแรก)</option>
+                <option value="/products/ai-course">/products/ai-course</option>
+                <option value="/pricing">/pricing</option>
+                <option value="/checkout">/checkout</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">อุปกรณ์ (device_type)</label>
+              <select id="trackDevice" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm">
+                <option value="mobile">mobile</option>
+                <option value="desktop">desktop</option>
+                <option value="tablet">tablet</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit"
+            class="w-full bg-sky-600 hover:bg-sky-500 text-white font-medium py-2 px-4 rounded-lg text-sm transition">
+            บันทึกสถิติการเข้าชม
+          </button>
+        </form>
+        <p id="trackResult" class="text-xs text-emerald-400 h-4"></p>
+      </section>
+
+      <!-- Card 2: Safe Payment & Race Condition Test -->
+      <section class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+        <h2 class="text-lg font-semibold text-amber-400">2. ทดสอบจ่ายเงิน & กันกดเบิ้ล (POST /api/pay)</h2>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">รหัสตั๋วอ้างอิง (Idempotency txn_key)</label>
+            <div class="flex gap-2">
+              <input type="text" id="payTxnKey" readonly
+                class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm font-mono text-amber-300" />
+              <button type="button" onclick="generateTxnKey()"
+                class="bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg text-xs whitespace-nowrap">
+                สุ่มรหัสใหม่
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">ผู้จ่าย (user_id)</label>
+              <input type="text" id="payUserId" value="user_001"
+                class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">จำนวนเงิน (บาท)</label>
+              <input type="number" id="payAmount" value="1500"
+                class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="sendPayment(1)"
+              class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2 px-3 rounded-lg text-xs transition">
+              จ่ายเงิน 1 ครั้ง
+            </button>
+            <button type="button" onclick="sendPayment(3)"
+              class="bg-rose-600 hover:bg-rose-500 text-white font-medium py-2 px-3 rounded-lg text-xs transition">
+              จำลองเน็ตช้า (ยิงซ้ำ 3 รอบ)
+            </button>
+          </div>
+        </div>
+        <div id="payResults" class="space-y-1 text-xs max-h-24 overflow-y-auto"></div>
+      </section>
+
+    </div>
+
+    <!-- Section 3: Stats Table -->
+    <section class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold text-indigo-400">3. สถิติการเข้าชมแยกตามหน้าเว็บ (GET /api/stats)</h2>
+        <button onclick="loadStats()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">
+          รีเฟรชข้อมูล
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs uppercase bg-slate-900/60 text-slate-400">
+            <tr>
+              <th class="px-4 py-3 rounded-l-lg">หน้าเว็บ (Page Path)</th>
+              <th class="px-4 py-3">ยอดเข้าชมรวม (Total Views)</th>
+              <th class="px-4 py-3 rounded-r-lg">ผู้เข้าชมไม่ซ้ำคน (Unique Users)</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody" class="divide-y divide-slate-700">
+            <tr><td colspan="3" class="px-4 py-4 text-center text-slate-400">กำลังโหลดข้อมูล...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4: LLM AI Summary -->
+    <section class="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-purple-400">4. สรุปผลวิเคราะห์ข้อมูลด้วย LLM (GET /api/stats/ai-summary)</h2>
+          <p class="text-xs text-slate-400">ดึงสถิติล่าสุดจาก PostgreSQL ส่งให้โมเดล AI วิเคราะห์เป็นภาษาไทย</p>
+        </div>
+        <button id="aiBtn" onclick="getAiSummary()"
+          class="bg-purple-600 hover:bg-purple-500 disabled:bg-slate-600 text-white font-medium py-2 px-4 rounded-lg text-sm transition">
+          วิเคราะห์ข้อมูลด้วย AI
+        </button>
+      </div>
+      <div id="aiModelTag" class="hidden text-xs text-purple-300 font-mono"></div>
+      <div id="aiOutput"
+        class="bg-slate-900 border border-slate-700 rounded-lg p-4 text-sm text-slate-200 whitespace-pre-line leading-relaxed min-h-[100px]">
+        กดปุ่ม "วิเคราะห์ข้อมูลด้วย AI" เพื่อสร้างรายงานสรุปจากข้อมูลล่าสุด...
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // สุ่มรหัสตั๋วอ้างอิงสำหรับป้องกันการจ่ายเงินซ้ำ
+    function generateTxnKey() {
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('payTxnKey').value = `ORD-2026-${rand}`;
+      document.getElementById('payResults').innerHTML = '';
+    }
+
+    // 1. เช็กสถานะ Backend & Database
+    async function checkHealth() {
+      const badge = document.getElementById('healthBadge');
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        if (data.status === 'ok') {
+          badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950 text-emerald-300 border border-emerald-700';
+          badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online (${data.env} / DB: ${data.database})`;
+        }
+      } catch {
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-rose-950 text-rose-300 border border-rose-700';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span> เชื่อมต่อ Backend ไม่ได้`;
+      }
+    }
+
+    // 2. ส่งข้อมูล Page View
+    document.getElementById('trackForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const resultEl = document.getElementById('trackResult');
+      const payload = {
+        user_id: document.getElementById('trackUserId').value,
+        page_path: document.getElementById('trackPagePath').value,
+        device_type: document.getElementById('trackDevice').value
+      };
+
+      const res = await fetch('/api/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        resultEl.textContent = `บันทึกการเข้าชมหน้า ${payload.page_path} สำเร็จ`;
+        loadStats();
+      }
+    });
+
+    // 3. ส่งคำสั่งจ่ายเงิน (รองรับการยิงพร้อมกันหลายรอบเพื่อทดสอบ Race Condition)
+    async function sendPayment(times) {
+      const container = document.getElementById('payResults');
+      container.innerHTML = '';
+      const payload = {
+        txn_key: document.getElementById('payTxnKey').value,
+        user_id: document.getElementById('payUserId').value,
+        amount: Number(document.getElementById('payAmount').value)
+      };
+
+      // ยิง Request พร้อมกันตามจำนวนรอบที่เลือก
+      const requests = Array.from({ length: times }, () =>
+        fetch('/api/pay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json())
+      );
+
+      const responses = await Promise.all(requests);
+      responses.forEach((item, idx) => {
+        const div = document.createElement('div');
+        const isSuccess = item.status === 'success';
+        div.className = isSuccess ? 'text-emerald-400' : 'text-amber-400';
+        div.textContent = `รอบที่ ${idx + 1}: [${item.status}] ${item.message}`;
+        container.appendChild(div);
+      });
+    }
+
+    // 4. โหลดตารางสถิติ (ใช้ textContent ป้องกัน XSS)
+    async function loadStats() {
+      const tbody = document.getElementById('statsTableBody');
+      const res = await fetch('/api/stats');
+      const rows = await res.json();
+      tbody.innerHTML = '';
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-4 text-center text-slate-400">ยังไม่มีข้อมูลสถิติ ลองกดบันทึกด้านบนครับ</td></tr>';
+        return;
+      }
+
+      rows.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-700/40';
+
+        const tdPage = document.createElement('td');
+        tdPage.className = 'px-4 py-3 font-mono text-sky-300';
+        tdPage.textContent = row.page_path;
+
+        const tdViews = document.createElement('td');
+        tdViews.className = 'px-4 py-3 font-semibold';
+        tdViews.textContent = row.total_views;
+
+        const tdUsers = document.createElement('td');
+        tdUsers.className = 'px-4 py-3 text-slate-300';
+        tdUsers.textContent = row.unique_users;
+
+        tr.append(tdPage, tdViews, tdUsers);
+        tbody.appendChild(tr);
+      });
+    }
+
+    // 5. เรียก LLM วิเคราะห์ข้อมูล
+    async function getAiSummary() {
+      const btn = document.getElementById('aiBtn');
+      const output = document.getElementById('aiOutput');
+      const modelTag = document.getElementById('aiModelTag');
+
+      btn.disabled = true;
+      btn.textContent = 'กำลังวิเคราะห์...';
+      output.textContent = 'กำลังส่งสถิติจาก PostgreSQL ให้ AI ประมวลผล กรุณารอสักครู่...';
+
+      try {
+        const res = await fetch('/api/stats/ai-summary');
+        const data = await res.json();
+
+        if (!res.ok) {
+          output.textContent = `เกิดข้อผิดพลาด: ${data.detail || 'ไม่สามารถเรียกใช้งาน AI ได้'}`;
+          return;
+        }
+
+        if (data.model_used) {
+          modelTag.textContent = `Model: ${data.model_used}`;
+          modelTag.classList.remove('hidden');
+        }
+        // ใช้ textContent เพื่อป้องกัน XSS กรณีผลลัพธ์มีอักขระ HTML แฝงมา
+        output.textContent = data.ai_summary;
+      } catch (err) {
+        output.textContent = `เชื่อมต่อเซิร์ฟเวอร์ล้มเหลว: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'วิเคราะห์ข้อมูลด้วย AI';
+      }
+    }
+
+    // เริ่มทำงานทันทีเมื่อเปิดหน้าเว็บ
+    generateTxnKey();
+    checkHealth();
+    loadStats();
+  </script>
+</body>
+</html>

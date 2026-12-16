@@ -9,6 +9,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sess
 from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -48,6 +50,8 @@ class PaymentLog(Base):
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     yield
+    
+
 
 
 app = FastAPI(title="Full Stack Analytics & Safe Payment API", lifespan=lifespan)
@@ -72,6 +76,19 @@ class PaymentRequest(BaseModel):
     txn_key: str
     user_id: str
     amount: int
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# เพิ่ม Route หน้าแรกสำหรับแสดง Dashboard
+@app.get("/")
+def serve_dashboard():
+    return FileResponse("app/static/index.html")
 
 
 # --- Endpoints เดิม ---

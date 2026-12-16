@@ -1,0 +1,53 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
+
+# ใช้ SQLite ในหน่วยความจำสำหรับรัน Test บน GitHub โดยไม่ต้องต่อ Server จริง
+os.environ["DATABASE_URL"] = "sqlite:///./test_ci.db"
+os.environ["APP_ENV"] = "testing"
+
+from fastapi.testclient import TestClient
+from app.main import app, Base, engine
+
+# สร้างตารางจำลองก่อนเริ่มทดสอบ
+Base.metadata.create_all(bind=engine)
+client = TestClient(app)
+
+
+def test_health_endpoint():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_prevent_double_payment_race_condition():
+    payload = {
+        "txn_key": "TEST-TXN-001",
+        "user_id": "user_sec_test",
+        "amount": 1000,
+    }
+
+    # จำลองการกดจ่ายเงินซ้ำพร้อมกัน 5 รอบด้วย txn_key เดียวกัน
+    def send_pay():
+        return client.post("/api/pay", json=payload).json()
+
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        results = list(executor.map(lambda _: send_pay(), range(5)))
+
+    success_count = sum(1 for r in results if r["status"] == "success")
+    blocked_count = sum(1 for r in results if r["status"] == "duplicate_blocked")
+
+    # ต้องจ่ายสำเร็จแค่ 1 ครั้งเท่านั้น และอีก 4 ครั้งต้องถูกบล็อก
+    assert success_count == 1
+    assert blocked_count == 4
+
+
+def test_analytics_tracking_and_stats():
+    client.post("/api/track", json={"user_id": "u1", "page_path": "/promo", "device_type": "mobile"})
+    client.post("/api/track", json={"user_id": "u1", "page_path": "/promo", "device_type": "mobile"})
+    client.post("/api/track", json={"user_id": "u2", "page_path": "/promo", "device_type": "desktop"})
+
+    stats = client.get("/api/stats").json()
+    promo = next(item for item in stats if item["page_path"] == "/promo")
+
+    assert promo["total_views"] == 3
+    assert promo["unique_users"] == 2
