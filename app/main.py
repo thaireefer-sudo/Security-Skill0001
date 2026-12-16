@@ -87,17 +87,7 @@ def get_db():
         db.close()
 
 
-# --- Schemas ---
-class TrackRequest(BaseModel):
-    user_id: str
-    page_path: str
-    device_type: str = "mobile"
 
-
-class PaymentRequest(BaseModel):
-    txn_key: str
-    user_id: str
-    amount: int
 
 
 app.add_middleware(
