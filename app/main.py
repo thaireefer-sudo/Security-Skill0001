@@ -7,7 +7,8 @@ from pydantic import BaseModel
 from sqlalchemy import create_engine, String, Integer, DateTime, select, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 from sqlalchemy.exc import IntegrityError
-
+from fastapi import FastAPI, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from app.config import settings
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -56,6 +57,26 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Full Stack Analytics & Safe Payment API", lifespan=lifespan)
 
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+# ปรับ Schemas ให้ตรวจสอบขอบเขตข้อมูลเข้มงวดขึ้น (OWASP ASVS V5.1)
+class TrackRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, max_length=100)
+    page_path: str = Field(..., min_length=1, max_length=255, pattern=r"^/.*")
+    device_type: str = Field(default="mobile", pattern=r"^(mobile|desktop|tablet|web)$")
+
+
+class PaymentRequest(BaseModel):
+    txn_key: str = Field(..., min_length=4, max_length=100, pattern=r"^[A-Za-z0-9\-_]+$")
+    user_id: str = Field(..., min_length=1, max_length=100)
+    amount: int = Field(..., gt=0, le=10_000_000)  # ห้ามติดลบ ห้ามเป็น 0 และจำกัดเพดานสูงสุด
 
 def get_db():
     db = SessionLocal()
@@ -84,6 +105,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # เพิ่ม Route หน้าแรกสำหรับแสดง Dashboard
 @app.get("/")

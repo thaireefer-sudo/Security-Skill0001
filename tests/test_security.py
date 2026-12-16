@@ -51,3 +51,27 @@ def test_analytics_tracking_and_stats():
 
     assert promo["total_views"] == 3
     assert promo["unique_users"] == 2
+    
+# ... (โค้ด test_health_endpoint, test_prevent_double_payment_race_condition, test_analytics_tracking_and_stats เดิม) ...
+
+
+def test_asvs_v5_input_validation_rejects_malicious_payloads():
+    # 1. ทดสอบส่งยอดเงินติดลบและยอดเป็น 0 (ต้องโดนบล็อกด้วย HTTP 422)
+    res_negative = client.post("/api/pay", json={"txn_key": "TXN-NEG-01", "user_id": "u1", "amount": -500})
+    res_zero = client.post("/api/pay", json={"txn_key": "TXN-ZERO-01", "user_id": "u1", "amount": 0})
+    assert res_negative.status_code == 422
+    assert res_zero.status_code == 422
+
+    # 2. ทดสอบยิง SQL Injection / อักขระต้องห้ามใน txn_key
+    res_sqli = client.post("/api/pay", json={"txn_key": "TXN' OR '1'='1", "user_id": "u1", "amount": 100})
+    assert res_sqli.status_code == 422
+
+    # 3. ทดสอบยิง URL แปลกปลอม (Open Redirect / XSS Path) ที่ไม่ได้ขึ้นต้นด้วย /
+    res_bad_path = client.post("/api/track", json={"user_id": "u1", "page_path": "javascript:alert(1)", "device_type": "mobile"})
+    assert res_bad_path.status_code == 422
+
+
+def test_asvs_v14_security_headers_present():
+    response = client.get("/health")
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("X-Frame-Options") == "DENY"

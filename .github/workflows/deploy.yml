@@ -25,7 +25,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Automated Security & Logic Tests (Pytest)
+      - name: OWASP ASVS - Static Code Security Scan (Bandit)
+        run: bandit -r app/ -ll
+
+      - name: OWASP ASVS - Dependency Vulnerability Audit (pip-audit)
+        run: pip-audit -r requirements.txt
+
+      - name: OWASP ASVS - Automated Security & Logic Tests (Pytest)
         run: python -m pytest -v
 
       - name: Verify Docker Image Build
