@@ -1,6 +1,6 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-
+os.environ["ADMIN_API_KEY"] = "ci-test-admin-key-1234"
 # ใช้ SQLite ในหน่วยความจำสำหรับรัน Test บน GitHub โดยไม่ต้องต่อ Server จริง
 os.environ["DATABASE_URL"] = "sqlite:///./test_ci.db"
 os.environ["APP_ENV"] = "testing"
@@ -46,7 +46,10 @@ def test_analytics_tracking_and_stats():
     client.post("/api/track", json={"user_id": "u1", "page_path": "/promo", "device_type": "mobile"})
     client.post("/api/track", json={"user_id": "u2", "page_path": "/promo", "device_type": "desktop"})
 
-    stats = client.get("/api/stats").json()
+    stats = client.get(
+    "/api/stats",
+    headers={"X-API-Key": "ci-test-admin-key-1234"}
+).json()
     promo = next(item for item in stats if item["page_path"] == "/promo")
 
     assert promo["total_views"] == 3
@@ -75,3 +78,19 @@ def test_asvs_v14_security_headers_present():
     response = client.get("/health")
     assert response.headers.get("X-Content-Type-Options") == "nosniff"
     assert response.headers.get("X-Frame-Options") == "DENY"
+    
+def test_asvs_v4_admin_endpoints_require_valid_api_key():
+    # ไม่ส่ง Key -> ต้องโดนบล็อก 403
+    res_no_key = client.get("/api/stats")
+    assert res_no_key.status_code == 403
+
+    # ส่ง Key ผิด -> ต้องโดนบล็อก 403
+    res_wrong_key = client.get("/api/stats", headers={"X-API-Key": "wrong-key"})
+    assert res_wrong_key.status_code == 403
+
+    res_ai_no_key = client.get("/api/stats/ai-summary")
+    assert res_ai_no_key.status_code == 403
+
+    # ส่ง Key ถูกต้อง -> ต้องเข้าได้ 200
+    res_valid_key = client.get("/api/stats", headers={"X-API-Key": "ci-test-admin-key-1234"})
+    assert res_valid_key.status_code == 200
