@@ -1,18 +1,35 @@
 import json
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from fastapi import FastAPI, Depends, HTTPException
-from openai import OpenAI
-from pydantic import BaseModel
-from sqlalchemy import create_engine, String, Integer, DateTime, select, func, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
-from sqlalchemy.exc import IntegrityError
-from fastapi import FastAPI, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
-from app.config import settings
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
+from fastapi.security import APIKeyHeader
+from openai import OpenAI
+from pydantic import BaseModel, Field
+from sqlalchemy import DateTime, Integer, String, create_engine, func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+from app.config import settings
+
+# --- ระบบตรวจสอบ Admin API Key (OWASP ASVS V2 / V4) ---
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def verify_admin_key(api_key: str = Security(api_key_header)):
+    if not settings.admin_api_key:
+        raise HTTPException(
+            status_code=500, detail="Admin API Key is not configured on the server"
+        )
+    if not api_key or not secrets.compare_digest(api_key, settings.admin_api_key):
+        raise HTTPException(
+            status_code=403, detail="Forbidden: Invalid or missing X-API-Key"
+        )
+    return api_key
+
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -52,11 +69,10 @@ class PaymentLog(Base):
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     yield
-    
-
 
 
 app = FastAPI(title="Full Stack Analytics & Safe Payment API", lifespan=lifespan)
+
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
@@ -67,7 +83,15 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
-# ปรับ Schemas ให้ตรวจสอบขอบเขตข้อมูลเข้มงวดขึ้น (OWASP ASVS V5.1)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# --- Schemas (OWASP ASVS V5.1) ---
 class TrackRequest(BaseModel):
     user_id: str = Field(..., min_length=1, max_length=100)
     page_path: str = Field(..., min_length=1, max_length=255, pattern=r"^/.*")
@@ -79,6 +103,7 @@ class PaymentRequest(BaseModel):
     user_id: str = Field(..., min_length=1, max_length=100)
     amount: int = Field(..., gt=0, le=10_000_000)
 
+
 def get_db():
     db = SessionLocal()
     try:
@@ -87,24 +112,12 @@ def get_db():
         db.close()
 
 
-
-
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-# เพิ่ม Route หน้าแรกสำหรับแสดง Dashboard
+# --- Routes ---
 @app.get("/")
 def serve_dashboard():
     return FileResponse("app/static/index.html")
 
 
-# --- Endpoints เดิม ---
 @app.get("/health")
 def health_check(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
@@ -123,7 +136,8 @@ def track_page_view(payload: TrackRequest, db: Session = Depends(get_db)):
     return {"status": "recorded", "page_path": payload.page_path}
 
 
-@app.get("/api/stats")
+# จุดที่ 1: ล็อก /api/stats ด้วย X-API-Key
+@app.get("/api/stats", dependencies=[Depends(verify_admin_key)])
 def get_page_stats(db: Session = Depends(get_db)):
     stmt = (
         select(
@@ -181,17 +195,15 @@ def process_payment(payload: PaymentRequest, db: Session = Depends(get_db)):
         }
 
 
-# --- Endpoint ใหม่: ดึงสถิติส่งให้ LLM วิเคราะห์เป็นภาษาไทย ---
-@app.get("/api/stats/ai-summary")
+# จุดที่ 2: ล็อก /api/stats/ai-summary ด้วย X-API-Key
+@app.get("/api/stats/ai-summary", dependencies=[Depends(verify_admin_key)])
 def summarize_stats_with_ai(db: Session = Depends(get_db)):
-    # 1. เช็กว่ามี API Key ตั้งค่าไว้หรือไม่
     if not settings.llm_api_key or settings.llm_api_key.startswith("test-key"):
         raise HTTPException(
             status_code=400,
             detail="กรุณาใส่ LLM_API_KEY จริงในไฟล์ .env ก่อนเรียกใช้งานฟีเจอร์สรุปผล AI",
         )
 
-    # 2. ดึงสถิติการเข้าชมแต่ละหน้า (ส่งเฉพาะตัวเลขรวม ไม่ส่ง user_id รายบุคคลออกไป)
     page_stmt = (
         select(
             PageViewLog.page_path,
@@ -203,21 +215,18 @@ def summarize_stats_with_ai(db: Session = Depends(get_db)):
     )
     page_rows = db.execute(page_stmt).all()
 
-    # 3. ดึงสถิติยอดชำระเงินที่สำเร็จ
     pay_stmt = select(
         func.count(PaymentLog.id).label("total_orders"),
         func.coalesce(func.sum(PaymentLog.amount), 0).label("total_revenue"),
     ).where(PaymentLog.status == "PAID")
     pay_row = db.execute(pay_stmt).one()
 
-    # 4. ถ้ายังไม่มีข้อมูลในระบบเลย ให้ตอบกลับทันทีโดยไม่ยิง LLM (ประหยัดค่า Token)
     if not page_rows and pay_row.total_orders == 0:
         return {
             "raw_stats": {"pages": [], "payments": {"total_orders": 0, "total_revenue": 0}},
             "ai_summary": "ยังไม่มีข้อมูลสถิติการใช้งานหรือการชำระเงินในระบบ กรุณายิงข้อมูลทดสอบที่ /api/track หรือ /api/pay ก่อนครับ",
         }
 
-    # 5. จัดเตรียมก้อนข้อมูล (Aggregated Snapshot)
     analytics_snapshot = {
         "page_traffic": [
             {
@@ -233,7 +242,6 @@ def summarize_stats_with_ai(db: Session = Depends(get_db)):
         },
     }
 
-    # 6. ส่งเข้า LLM API พร้อม System Prompt ควบคุมไม่ให้เดาข้อมูลนอกเหนือจากตัวเลขจริง
     client = OpenAI(
         api_key=settings.llm_api_key,
         base_url=settings.llm_base_url,
@@ -251,7 +259,7 @@ def summarize_stats_with_ai(db: Session = Depends(get_db)):
     try:
         response = client.chat.completions.create(
             model=settings.llm_model,
-            temperature=0.2,  # ตั้งค่าต่ำเพื่อให้สรุปตรงตามตัวเลข ไม่เพ้อเจ้อ
+            temperature=0.2,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {
