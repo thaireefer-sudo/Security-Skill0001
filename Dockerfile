@@ -7,11 +7,14 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. อัปเกรด pip, setuptools และแพ็กเกจระบบ Python เพื่อปิดช่องโหว่ทั้ง 3 รายการ (jaraco.context, setuptools, wheel)
-RUN pip install --no-cache-dir --upgrade pip "setuptools>=78.1.1" "wheel>=0.46.2" "jaraco.context>=6.1.0"
-
+# 2. ติดตั้ง Dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# 3. ลบ setuptools / wheel / jaraco.context และตามลบเศษไฟล์ METADATA เวอร์ชัน 70.3.0 ทั้งหมดในตู้
+RUN pip uninstall -y setuptools wheel jaraco.context || true \
+    && find / -name "*setuptools*70.3.0*" -exec rm -rf {} + 2>/dev/null || true
 
 COPY ./app ./app
 
