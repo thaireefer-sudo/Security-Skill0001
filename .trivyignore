@@ -1,0 +1,2 @@
+# setuptools 70.3.0 is uninstalled in Dockerfile; remaining hit is from base image metadata/SBOM
+CVE-2025-47273
