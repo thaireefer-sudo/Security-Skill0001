@@ -21,6 +21,18 @@
       </div>
     </header>
 
+      <!-- Admin API Key Bar -->
+      <section class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col sm:flex-row sm:items-center gap-3">
+        <label for="adminApiKey" class="text-xs font-medium text-slate-300 whitespace-nowrap">
+          Admin API Key (สำหรับดูสถิติ & AI):
+        </label>
+        <input type="password" id="adminApiKey" placeholder="วางค่า ADMIN_API_KEY ที่ตั้งไว้บน Render..."
+          class="flex-1 bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+        <button type="button" onclick="saveApiKey()"
+          class="bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 px-4 rounded-lg text-xs whitespace-nowrap transition">
+          บันทึกคีย์ & โหลดข้อมูล
+        </button>
+      </section>
     <!-- Grid 2 Columns: Simulator Tools -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
@@ -148,7 +160,7 @@
 
   </div>
 
-  <script>
+ <script>
     // สุ่มรหัสตั๋วอ้างอิงสำหรับป้องกันการจ่ายเงินซ้ำ
     function generateTxnKey() {
       const rand = Math.floor(1000 + Math.random() * 9000);
@@ -222,19 +234,47 @@
       });
     }
 
-    // 4. โหลดตารางสถิติ (ใช้ textContent ป้องกัน XSS)
+    // Helper ดึงค่า API Key และสร้าง Header
+    function getAuthHeaders() {
+      const apiKey = document.getElementById('adminApiKey').value.trim();
+      return apiKey ? { 'X-API-Key': apiKey } : {};
+    }
+
+    function saveApiKey() {
+      const apiKey = document.getElementById('adminApiKey').value.trim();
+      if (apiKey) {
+        sessionStorage.setItem('admin_api_key', apiKey);
+      } else {
+        sessionStorage.removeItem('admin_api_key');
+      }
+      loadStats();
+    }
+
+    // 4. โหลดตารางสถิติ (แนบ X-API-Key)
     async function loadStats() {
       const tbody = document.getElementById('statsTableBody');
-      const res = await fetch('/api/stats');
-      const rows = await res.json();
+      const headers = getAuthHeaders();
+
+      if (!headers['X-API-Key']) {
+        tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-4 text-center text-amber-400">กรุณากรอก Admin API Key ด้านบนแล้วกด "บันทึกคีย์ & โหลดข้อมูล"</td></tr>';
+        return;
+      }
+
+      const res = await fetch('/api/stats', { headers });
+      const data = await res.json();
       tbody.innerHTML = '';
 
-      if (rows.length === 0) {
+      if (!res.ok) {
+        tbody.innerHTML = `<tr><td colspan="3" class="px-4 py-4 text-center text-rose-400">โหลดสถิติไม่สำเร็จ: ${data.detail || res.statusText}</td></tr>`;
+        return;
+      }
+
+      if (data.length === 0) {
         tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-4 text-center text-slate-400">ยังไม่มีข้อมูลสถิติ ลองกดบันทึกด้านบนครับ</td></tr>';
         return;
       }
 
-      rows.forEach(row => {
+      data.forEach(row => {
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-700/40';
 
@@ -255,18 +295,24 @@
       });
     }
 
-    // 5. เรียก LLM วิเคราะห์ข้อมูล
+    // 5. เรียก LLM วิเคราะห์ข้อมูล (แนบ X-API-Key)
     async function getAiSummary() {
       const btn = document.getElementById('aiBtn');
       const output = document.getElementById('aiOutput');
       const modelTag = document.getElementById('aiModelTag');
+      const headers = getAuthHeaders();
+
+      if (!headers['X-API-Key']) {
+        output.textContent = 'กรุณากรอก Admin API Key ด้านบนก่อนกดวิเคราะห์ด้วย AI ครับ';
+        return;
+      }
 
       btn.disabled = true;
       btn.textContent = 'กำลังวิเคราะห์...';
       output.textContent = 'กำลังส่งสถิติจาก PostgreSQL ให้ AI ประมวลผล กรุณารอสักครู่...';
 
       try {
-        const res = await fetch('/api/stats/ai-summary');
+        const res = await fetch('/api/stats/ai-summary', { headers });
         const data = await res.json();
 
         if (!res.ok) {
@@ -278,7 +324,6 @@
           modelTag.textContent = `Model: ${data.model_used}`;
           modelTag.classList.remove('hidden');
         }
-        // ใช้ textContent เพื่อป้องกัน XSS กรณีผลลัพธ์มีอักขระ HTML แฝงมา
         output.textContent = data.ai_summary;
       } catch (err) {
         output.textContent = `เชื่อมต่อเซิร์ฟเวอร์ล้มเหลว: ${err.message}`;
@@ -289,6 +334,8 @@
     }
 
     // เริ่มทำงานทันทีเมื่อเปิดหน้าเว็บ
+    const savedKey = sessionStorage.getItem('admin_api_key');
+    if (savedKey) document.getElementById('adminApiKey').value = savedKey;
     generateTxnKey();
     checkHealth();
     loadStats();
